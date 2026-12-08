@@ -4,10 +4,15 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 
 # `make help` is generated from the ## comments.
-.PHONY: demo down e2e help images install lint prereqs test ui up verify
+.PHONY: demo diagrams down e2e help images install lint prereqs test ui up verify
 
 demo: ## Make one traced model call
 	@./scripts/demo.sh
+
+diagrams: ## Draw the README diagram (needs D2)
+	@set -e; for theme in light dark; do \
+	  d2 --layout elk --pad 10 diagrams/$$theme.d2 diagrams/$$theme.svg; \
+	done
 
 down: ## Delete the cluster
 	@./scripts/down.sh

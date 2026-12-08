@@ -1,0 +1,31 @@
+# What the README diagram shows. Draw it with `make diagrams`.
+grid-rows: 1
+horizontal-gap: 70
+
+callers: Callers {
+  class: group
+  grid-columns: 1
+  vertical-gap: 80
+  demo: Demo {class: caller}
+  collector: OpenTelemetry\ncollector {class: caller}
+}
+gateway: '"Azure API Management"' {
+  class: group
+  grid-columns: 1
+  vertical-gap: 80
+  models: Models API {class: gateway}
+  telemetry: Telemetry API {class: gateway}
+}
+services: Services {
+  class: group
+  grid-columns: 1
+  vertical-gap: 80
+  foundry: '"AI Foundry"' {class: model}
+  langfuse: Langfuse {class: trace}
+}
+
+callers.demo -> gateway.models: 1. Model call {class: model-flow}
+gateway.models -> services.foundry {class: model-flow}
+callers.demo -> callers.collector: 2. Trace {class: trace-flow}
+callers.collector -> gateway.telemetry {class: trace-flow}
+gateway.telemetry -> services.langfuse {class: trace-flow}

@@ -16,14 +16,10 @@ make ui
 
 ## How it works
 
-```mermaid
-flowchart TB
-  demo["Demo"] ==>|"1. model call"| gateway["Gateway<br>(APIM simulator)"]
-  gateway ==>|"1. model call"| foundry["Foundry simulator"]
-  demo -.->|"2. trace"| collector["Collector"]
-  collector -.->|"2. trace"| gateway
-  gateway -.->|"2. trace"| langfuse["Langfuse"]
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="diagrams/dark.svg">
+  <img src="diagrams/light.svg" alt="The demo calls the model through the gateway to AI Foundry. It then sends a trace to the OpenTelemetry collector, which forwards it through the gateway to Langfuse.">
+</picture>
 
 The gateway is the "Azure API Management" (APIM) simulator. The demo calls the model
 through it, then sends a trace of that call to an OpenTelemetry collector, which
@@ -119,6 +115,7 @@ restarts, and `make down` deletes everything.
 | Command | Does |
 | --- | --- |
 | `make demo` | Makes one traced model call |
+| `make diagrams` | Draws the README diagram. Needs [D2](https://d2lang.com/) |
 | `make down` | Deletes the cluster |
 | `make e2e` | Runs `prereqs`, `up`, `images`, `install` and `verify` |
 | `make help` | Lists these commands |
@@ -140,6 +137,7 @@ restarts, and `make down` deletes everything.
 | [`config/foundry.json`](config/foundry.json) | The Foundry simulator's models and sign-in rules |
 | [`config/policies`](config/policies) | The gateway's APIM policies |
 | [`deploy`](deploy) | Kubernetes manifests and Langfuse chart values |
+| [`diagrams`](diagrams) | The README diagram |
 | [`scripts`](scripts) | What each `make` command runs |
 | [`tests`](tests) | The offline tests |
 | [`versions.env`](versions.env) | The pinned version of each project |
