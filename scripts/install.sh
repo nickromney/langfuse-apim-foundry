@@ -4,10 +4,10 @@ source "$(dirname "$0")/common.sh"
 k apply -f deploy/namespaces.yaml
 scripts/secrets.sh
 
+mkdir -p .cache
 # LANGFUSE_CHART names a local chart directory to use instead of the release.
 chart=${LANGFUSE_CHART:-.cache/langfuse-stack-$LANGFUSE_CHART_VERSION.tgz}
 if [[ -z "${LANGFUSE_CHART:-}" ]]; then
-  mkdir -p .cache
   [[ -f "$chart" ]] || curl -fsSL -o "$chart" \
     "https://github.com/nickromney/langfuse/releases/download/v$LANGFUSE_CHART_VERSION/${chart##*/}"
   echo "$LANGFUSE_CHART_SHA256  $chart" | shasum -a 256 -c -
