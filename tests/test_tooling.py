@@ -1,0 +1,104 @@
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TOOLS = "curl docker helm kind kubectl openssl python3 shasum shellcheck yamllint".split()
+
+
+class Prereqs(unittest.TestCase):
+    """Run prereqs.sh with a PATH that holds nothing but stub tools."""
+
+    def prereqs(self, stubs=None, args=()):
+        stubs = {**dict.fromkeys(TOOLS, "exit 0"), "docker": self.docker(), **(stubs or {})}
+        with tempfile.TemporaryDirectory() as path:
+            ok = Path(path, "ok")
+            ok.write_text("#!/bin/bash\n")
+            ok.chmod(0o755)
+            for name, body in stubs.items():
+                if body == "exit 0":
+                    Path(path, name).symlink_to(ok)
+                elif body is not None:
+                    stub = Path(path, name)
+                    stub.write_text(f"#!/bin/bash\n{body}\n")
+                    stub.chmod(0o755)
+            return subprocess.run(["/bin/bash", ROOT / "scripts/prereqs.sh", *args],
+                                  env={"PATH": path}, text=True, capture_output=True)
+
+    @staticmethod
+    def docker(info="echo 9000000000", buildx="exit 0"):
+        return f'case "$1" in info) {info} ;; buildx) {buildx} ;; esac'
+
+    def test_all_present(self):
+        result = self.prereqs()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotRegex(result.stdout, "FAIL|WARN")
+
+    def test_each_required_tool_missing_or_broken(self):
+        for tool in TOOLS[:8]:
+            for body in (None, "exit 1"):
+                with self.subTest(tool=tool, body=body):
+                    result = self.prereqs({tool: body})
+                    self.assertEqual(result.returncode, 1)
+                    self.assertIn(f"FAIL {tool} ", result.stdout)
+                    self.assertEqual(result.stderr, "")
+
+    def test_reports_every_problem_at_once(self):
+        output = self.prereqs(dict.fromkeys(TOOLS)).stdout
+        self.assertEqual(output.count("FAIL"), 8)
+
+    def test_hints_use_an_installed_manager(self):
+        self.assertIn("kind: brew install kind", self.prereqs({"kind": None, "brew": "exit 0"}).stdout)
+        self.assertIn("kind: mise use --global kind",
+                      self.prereqs({"kind": None, "brew": "exit 0", "mise": "exit 0"}).stdout)
+
+    def test_missing_optional_tool_only_warns(self):
+        result = self.prereqs({"yamllint": None})
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("WARN yamllint", result.stdout)
+
+    def test_docker_daemon_down(self):
+        # Docker prints 0 to stdout when it cannot reach the daemon.
+        for info in ("exit 1", "echo 0", "echo 0; exit 1"):
+            result = self.prereqs({"docker": self.docker(info)})
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("FAIL docker daemon", result.stdout)
+
+    def test_docker_without_buildx(self):
+        self.assertIn("FAIL docker buildx", self.prereqs({"docker": self.docker(buildx="exit 1")}).stdout)
+
+    def test_low_memory_only_warns(self):
+        result = self.prereqs({"docker": self.docker("echo 4000000000")})
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("WARN docker memory", result.stdout)
+
+    def test_arguments(self):
+        self.assertIn("Usage:", self.prereqs(args=["--help"]).stdout)
+        self.assertEqual(self.prereqs(args=["--nope"]).returncode, 2)
+
+
+class Makefile(unittest.TestCase):
+    phony = re.search(r"^\.PHONY: (.*)$", (ROOT / "Makefile").read_text(), re.M)[1].split()
+
+    def make(self, *args):
+        return subprocess.run(["make", "-C", ROOT, "--no-print-directory", *args], text=True, capture_output=True)
+
+    def test_help_is_the_default_and_lists_every_target_sorted(self):
+        output = self.make().stdout
+        self.assertEqual(output, self.make("help").stdout)
+        self.assertEqual(re.findall(r"^  make (\S+)", output, re.M), sorted(self.phony))
+
+    def test_readme_lists_every_target_sorted(self):
+        table = re.findall(r"^\| `make (\S+)` \|", (ROOT / "README.md").read_text(), re.M)
+        self.assertEqual(table, sorted(self.phony))
+
+    def test_unknown_target(self):
+        result = self.make("nope")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("make help", result.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()

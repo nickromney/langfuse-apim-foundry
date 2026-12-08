@@ -1,22 +1,56 @@
-.PHONY: help up images install demo verify ui down e2e lint test
-help:
-	@printf '%s\n' \
-	  'e2e      Everything: up, images, install, verify' \
-	  'up       Create the kind cluster' \
-	  'images   Build and load the simulator and demo images' \
-	  'install  Install Langfuse, the gateway, Foundry and the collector' \
-	  'demo     Make one traced model call' \
-	  'verify   Run the demo and check the whole path' \
-	  'ui       Open Langfuse on http://localhost:3000' \
-	  'down     Delete the kind cluster' \
-	  'lint     Lint the scripts and YAML' \
-	  'test     Run the offline tests'
-up images install demo verify ui down:
-	@./scripts/$@.sh
-e2e:
-	@$(MAKE) up && $(MAKE) images && $(MAKE) install && $(MAKE) verify
-lint:
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+# Goals given together run in order, even under make -j.
+.NOTPARALLEL:
+
+# `make help` is generated from the ## comments.
+.PHONY: demo down e2e help images install lint prereqs test ui up verify
+
+demo: ## Make one traced model call
+	@./scripts/demo.sh
+
+down: ## Delete the cluster
+	@./scripts/down.sh
+
+e2e: prereqs ## Run prereqs, up, images, install and verify
+	@$(MAKE) --no-print-directory up
+	@$(MAKE) --no-print-directory images
+	@$(MAKE) --no-print-directory install
+	@$(MAKE) --no-print-directory verify
+
+help: ## Show this help
+	@echo 'Trace LLM calls through simulated "Azure API Management" and "AI Foundry" into Langfuse.'
+	@echo
+	@echo 'New here? Run make prereqs, then make e2e, then make ui.'
+	@echo
+	@echo 'Targets:'
+	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | LC_ALL=C sort | \
+	  awk -F ':.*## ' '{ printf "  make %-9s %s\n", $$1, $$2 }'
+
+images: ## Build and load the demo and simulator images
+	@./scripts/images.sh
+
+install: ## Install or update everything in the cluster
+	@./scripts/install.sh
+
+lint: ## Lint the scripts and YAML (needs shellcheck and yamllint)
 	@shellcheck -x scripts/*.sh
 	@yamllint -c .yamllint.yaml deploy
-test:
+
+prereqs: ## Check that the tools you need are installed
+	@./scripts/prereqs.sh
+
+test: ## Run the offline tests (needs no cluster)
 	@python3 -m unittest discover -s tests
+
+ui: ## Serve Langfuse on http://localhost:3000
+	@./scripts/ui.sh
+
+up: ## Create the cluster
+	@./scripts/up.sh
+
+verify: ## Run the demo and check the whole path
+	@./scripts/verify.sh
+
+.DEFAULT:
+	@echo "Unknown target '$@'. Run 'make help' to list them." >&2; exit 2
