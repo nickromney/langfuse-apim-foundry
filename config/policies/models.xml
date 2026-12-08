@@ -1,0 +1,25 @@
+<policies>
+  <inbound>
+    <base />
+    <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="401" failed-validation-error-message="A model API token is required" output-token-variable-name="caller">
+      <issuer-signing-keys>@@SIGNING_KEYS@@</issuer-signing-keys>
+      <audiences><audience>api://models</audience></audiences>
+      <issuers><issuer>@@ISSUER@@</issuer></issuers>
+      <required-claims>
+        <claim name="sub" match="any"><value>system:serviceaccount:demo:demo</value></claim>
+      </required-claims>
+    </validate-jwt>
+    <llm-token-limit counter-key="@(((Jwt)context.Variables[&quot;caller&quot;]).Subject)" tokens-per-minute="3000" estimate-prompt-tokens="false" remaining-tokens-header-name="x-apim-remaining-tokens" />
+    <!-- The caller's token stops here. Foundry sees only the gateway's own identity. -->
+    <set-header name="api-key" exists-action="delete" />
+    <authentication-managed-identity resource="https://cognitiveservices.azure.com" />
+  </inbound>
+  <backend><forward-request timeout="30" /></backend>
+  <outbound>
+    <base />
+    <set-header name="X-Gateway-Request-Id" exists-action="override">
+      <value>@(context.RequestId.ToString())</value>
+    </set-header>
+  </outbound>
+  <on-error><base /></on-error>
+</policies>

@@ -1,0 +1,21 @@
+{
+  "name": "local-foundry",
+  "auth": {
+    "api_keys": ["unused-because-local-auth-is-disabled"],
+    "disable_local_auth": true,
+    "entra": {
+      "enabled": true,
+      "trusted_issuers": [
+        {
+          "issuer": "http://apim.gateway.svc.cluster.local:8000/.well-known/workload-identity",
+          "jwks_uri": "http://apim.gateway.svc.cluster.local:8000/.well-known/workload-identity/jwks.json"
+        }
+      ],
+      "audiences": ["https://cognitiveservices.azure.com"],
+      "role_assignments": {"system-assigned": ["Cognitive Services User"]}
+    }
+  },
+  "deployments": [
+    {"name": "gpt-demo", "model": "gpt-4o-mini", "kind": "chat", "latency_ms": 400, "content_filter": null}
+  ]
+}

@@ -1,0 +1,65 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: foundry
+  namespace: foundry
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: foundry
+  namespace: foundry
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: foundry}
+  template:
+    metadata:
+      labels: {app: foundry}
+    spec:
+      serviceAccountName: foundry
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: foundry
+          image: lab/aifoundry-simulator:pinned
+          imagePullPolicy: Never
+          env:
+            - {name: AIFOUNDRY_CONFIG_PATH, value: /config/foundry.json}
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet: {path: /foundry/health, port: 8000}
+            periodSeconds: 3
+            failureThreshold: 40
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: config
+          configMap: {name: foundry-config}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: foundry
+  namespace: foundry
+spec:
+  selector: {app: foundry}
+  ports:
+    - port: 8000

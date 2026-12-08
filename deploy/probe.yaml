@@ -1,0 +1,40 @@
+# Same identity as the demo, plus a telemetry-audience token the demo is never
+# given, to prove the gateway checks who is calling and not just the audience.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: probe
+  namespace: demo
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      serviceAccountName: demo
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: probe
+          image: lab/demo:dev
+          imagePullPolicy: Never
+          command: [python, /app/probe.py]
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 250m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: token, mountPath: /token, readOnly: true}
+      volumes:
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken: {path: models, audience: "api://models", expirationSeconds: 3600}
+              - serviceAccountToken: {path: telemetry, audience: "api://telemetry", expirationSeconds: 3600}

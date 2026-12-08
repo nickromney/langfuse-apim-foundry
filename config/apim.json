@@ -1,0 +1,50 @@
+{
+  "allowed_origins": [],
+  "allow_anonymous": true,
+  "trace_enabled": false,
+  "control_plane": {"enabled": false},
+  "portal": {"enabled": false},
+  "subscription": {"required": false},
+  "workload_identity": {
+    "mode": "signed",
+    "issuer": "http://apim.gateway.svc.cluster.local:8000/.well-known/workload-identity",
+    "audience_grants": {"system-assigned": ["https://cognitiveservices.azure.com"]}
+  },
+  "named_values": {
+    "langfuse-otlp-auth": {"secret": true}
+  },
+  "backends": {
+    "foundry": {"url": "http://foundry.foundry.svc.cluster.local:8000"},
+    "langfuse": {"url": "http://langfuse-web.langfuse.svc.cluster.local:3000"}
+  },
+  "apis": {
+    "models": {
+      "name": "Models",
+      "path": "openai",
+      "upstream_base_url": "http://foundry.foundry.svc.cluster.local:8000",
+      "upstream_path_prefix": "/openai",
+      "backend": "foundry",
+      "subscription_required": false,
+      "policies_file": "models.xml",
+      "operations": {
+        "chat-completions": {
+          "name": "Chat completions",
+          "method": "POST",
+          "url_template": "/deployments/{deploymentId}/chat/completions"
+        }
+      }
+    },
+    "telemetry": {
+      "name": "Telemetry",
+      "path": "telemetry",
+      "upstream_base_url": "http://langfuse-web.langfuse.svc.cluster.local:3000",
+      "upstream_path_prefix": "/api/public/otel",
+      "backend": "langfuse",
+      "subscription_required": false,
+      "policies_file": "telemetry.xml",
+      "operations": {
+        "traces": {"name": "Send traces", "method": "POST", "url_template": "/v1/traces"}
+      }
+    }
+  }
+}

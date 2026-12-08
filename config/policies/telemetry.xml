@@ -1,0 +1,22 @@
+<policies>
+  <inbound>
+    <base />
+    <validate-jwt header-name="Authorization" require-scheme="Bearer" failed-validation-httpcode="401" failed-validation-error-message="A telemetry API token is required" output-token-variable-name="caller">
+      <issuer-signing-keys>@@SIGNING_KEYS@@</issuer-signing-keys>
+      <audiences><audience>api://telemetry</audience></audiences>
+      <issuers><issuer>@@ISSUER@@</issuer></issuers>
+      <required-claims>
+        <claim name="sub" match="any"><value>system:serviceaccount:observability:otel-collector</value></claim>
+      </required-claims>
+    </validate-jwt>
+    <rate-limit-by-key calls="60" renewal-period="60" counter-key="@(((Jwt)context.Variables[&quot;caller&quot;]).Subject)" />
+    <!-- The collector's token stops here. Only the gateway holds the Langfuse key. -->
+    <set-header name="Authorization" exists-action="override">
+      <value>{{langfuse-otlp-auth}}</value>
+    </set-header>
+    <set-header name="Cookie" exists-action="delete" />
+  </inbound>
+  <backend><forward-request timeout="30" /></backend>
+  <outbound><base /></outbound>
+  <on-error><base /></on-error>
+</policies>

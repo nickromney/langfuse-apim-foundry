@@ -1,0 +1,8 @@
+objectStorage:
+  mode: s3
+  inCluster:
+    enabled: true
+networkPolicy:
+  flavor: kubernetes
+  # Nothing but the gateway may call Langfuse.
+  allowedClientNamespaces: [gateway]

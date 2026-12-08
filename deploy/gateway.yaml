@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: apim
+  namespace: gateway
+automountServiceAccountToken: false
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: apim
+  namespace: gateway
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: apim}
+  template:
+    metadata:
+      labels: {app: apim}
+    spec:
+      serviceAccountName: apim
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: apim
+          image: lab/apim-simulator:pinned
+          imagePullPolicy: Never
+          env:
+            - {name: APIM_CONFIG_SOURCE_PATH, value: /config/apim.json}
+            - {name: APIM_CONFIG_PATH, value: /tmp/apim.json}
+            - {name: APIM_WORKLOAD_IDENTITY_PRIVATE_KEY_FILE, value: /identity/private.pem}
+            - name: APIM_NAMED_VALUE_LANGFUSE_OTLP_AUTH
+              valueFrom:
+                secretKeyRef: {name: langfuse-otlp-auth, key: basic-auth}
+          ports:
+            - containerPort: 8000
+          readinessProbe:
+            httpGet: {path: /apim/startup, port: 8000}
+            periodSeconds: 3
+            failureThreshold: 40
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 500m, memory: 512Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: config, mountPath: /config, readOnly: true}
+            - {name: tmp, mountPath: /tmp}
+            - {name: identity, mountPath: /identity, readOnly: true}
+      volumes:
+        - name: config
+          configMap: {name: apim-config}
+        - name: tmp
+          emptyDir: {}
+        - name: identity
+          secret: {secretName: apim-identity}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: apim
+  namespace: gateway
+spec:
+  selector: {app: apim}
+  ports:
+    - port: 8000
