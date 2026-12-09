@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 
 # `make help` is generated from the ## comments.
-.PHONY: demo diagrams down e2e help images install lint prereqs test ui up verify
+.PHONY: demo diagrams down e2e help hooks images install lint prereqs test ui up verify
 
 demo: ## Make one traced model call
 	@./scripts/demo.sh
@@ -32,15 +32,19 @@ help: ## Show this help
 	@grep -hE '^[a-z0-9-]+:.*## ' $(MAKEFILE_LIST) | LC_ALL=C sort | \
 	  awk -F ':.*## ' '{ printf "  make %-9s %s\n", $$1, $$2 }'
 
+hooks: ## Install the pre-commit and pre-push hooks (needs lefthook)
+	@lefthook install
+
 images: ## Build and load the demo and simulator images
 	@./scripts/images.sh
 
 install: ## Install or update everything in the cluster
 	@./scripts/install.sh
 
-lint: ## Lint the scripts and YAML (needs shellcheck and yamllint)
+lint: ## Lint the scripts, Python and YAML (needs ruff, shellcheck and yamllint)
 	@shellcheck -x scripts/*.sh
-	@yamllint -c .yamllint.yaml deploy
+	@ruff check --quiet .
+	@yamllint -c .yamllint.yaml .
 
 prereqs: ## Check that the tools you need are installed
 	@./scripts/prereqs.sh

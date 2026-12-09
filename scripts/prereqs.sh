@@ -4,7 +4,7 @@
 set -euo pipefail
 
 REQUIRED='curl docker helm kind kubectl openssl python3 shasum'
-OPTIONAL='shellcheck yamllint'
+OPTIONAL='ruff shellcheck yamllint'
 MEMORY_GB=6
 missing=()
 

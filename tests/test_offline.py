@@ -4,10 +4,12 @@ import sys
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / "scripts"))
+sys.path[:0] = [str(ROOT / "scripts"), str(ROOT / "app")]
 import check  # noqa: E402
+import probe  # noqa: E402
 import render_gateway  # noqa: E402
 
 JWKS = {"keys": [{"kty": "RSA", "kid": "k1", "n": "abc", "e": "AQAB"}]}
@@ -58,6 +60,57 @@ class Checks(unittest.TestCase):
         for bad in ([], [GENERATION, GENERATION], [{**GENERATION, "usageDetails": {"input": 5, "output": 8}}],
                     [{**GENERATION, "metadata": {}}]):
             self.assertFalse(self.outcome(check.trace_checks(DEMO, bad)))
+
+
+class Probe(unittest.TestCase):
+    def test_what_the_probe_prints_is_what_the_checks_read(self):
+        def reach(host, port):
+            return "open" if host.startswith("apim.gateway.") else "blocked"
+
+        with (mock.patch.multiple(probe, post=lambda *_: 401, reach=reach), mock.patch("time.sleep"),
+              mock.patch.object(Path, "read_text", return_value="token"),
+              mock.patch("builtins.print") as printed):
+            probe.main()
+        checks = list(check.probe_checks(json.loads(printed.call_args[0][0])))
+        self.assertEqual(len(checks), len(PROBE))
+        self.assertTrue(all(passed for _, passed in checks), checks)
+
+    def test_a_name_that_does_not_resolve_is_reported_not_raised(self):
+        with mock.patch("socket.getaddrinfo", side_effect=probe.socket.gaierror(8, "unknown")):
+            self.assertEqual(probe.reach("nowhere.invalid", 8000), "gaierror")
+
+
+class Wiring(unittest.TestCase):
+    """Names that must agree across files, and that only `make e2e` would otherwise catch."""
+
+    manifests = [doc for path in sorted((ROOT / "deploy").glob("*.yaml")) for doc in path.read_text().split("\n---\n")]
+    sources = [path.read_text() for folder in ("app", "config", "deploy", "scripts")
+               for path in sorted((ROOT / folder).rglob("*")) if path.suffix in (".py", ".json", ".yaml", ".xml")]
+
+    def test_every_in_cluster_address_names_a_service_and_port_deployed_here(self):
+        services = {"langfuse-web.langfuse:3000"}  # the chart's, not ours
+        for doc in self.manifests:
+            if re.search(r"(?m)^kind: Service$", doc):
+                name, namespace = re.search(r"(?m)^  name: (\S+)\n  namespace: (\S+)$", doc).groups()
+                services |= {f"{name}.{namespace}:{port}" for port in re.findall(r"- port: (\d+)", doc)}
+        used = {match for text in self.sources
+                for match in re.findall(r"\b([\w-]+\.[\w-]+)\.svc\.cluster\.local\W+(\d+)", text)}
+        self.assertGreaterEqual(len(used), 4)
+        for host, port in used:
+            self.assertIn(f"{host}:{port}", services)
+
+    def test_every_token_matches_the_one_policy_that_accepts_it(self):
+        """Each policy names an audience and a caller; some pod must mount exactly that token."""
+        mounted = set()
+        for doc in self.manifests:
+            account = re.search(r"serviceAccountName: (\S+)", doc)
+            for audience in re.findall(r'serviceAccountToken: .*audience: "([^"]+)"', doc):
+                namespace = re.search(r"(?m)^  namespace: (\S+)$", doc)[1]
+                mounted.add((audience, f"system:serviceaccount:{namespace}:{account[1]}"))
+        for path in sorted((ROOT / "config/policies").glob("*.xml")):
+            jwt = ET.fromstring(path.read_text()).find("inbound/validate-jwt")
+            accepted = (jwt.findtext("audiences/audience"), jwt.findtext("required-claims/claim/value"))
+            self.assertIn(accepted, mounted, path.name)
 
 
 class Pins(unittest.TestCase):

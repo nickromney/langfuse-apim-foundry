@@ -119,9 +119,10 @@ restarts, and `make down` deletes everything.
 | `make down` | Deletes the cluster |
 | `make e2e` | Runs `prereqs`, `up`, `images`, `install` and `verify` |
 | `make help` | Lists these commands |
+| `make hooks` | Installs the pre-commit and pre-push hooks. Needs [lefthook](https://lefthook.dev/) |
 | `make images` | Builds and loads the demo and simulator images |
 | `make install` | Installs or updates everything in the cluster |
-| `make lint` | Lints the scripts and YAML. Needs [shellcheck](https://www.shellcheck.net/) and [yamllint](https://yamllint.readthedocs.io/) |
+| `make lint` | Lints the scripts, Python and YAML. Needs [ruff](https://docs.astral.sh/ruff/), [shellcheck](https://www.shellcheck.net/) and [yamllint](https://yamllint.readthedocs.io/) |
 | `make prereqs` | Checks that the tools you need are installed |
 | `make test` | Runs the offline tests. Needs no cluster |
 | `make ui` | Serves Langfuse on port 3000 |
@@ -166,8 +167,8 @@ LANGFUSE_CHART=../langfuse/chart/langfuse-stack \
   make images install verify
 ```
 
-Run `make lint test` before committing. It needs [shellcheck](https://www.shellcheck.net/) and
-[yamllint](https://yamllint.readthedocs.io/), but no cluster.
+Run `make hooks` once. After that a commit lints the files it changes and a push runs
+`make lint test`, which needs no cluster.
 
 ## Troubleshooting
 
