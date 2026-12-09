@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-TOOLS = "curl docker helm kind kubectl openssl python3 shasum shellcheck yamllint".split()
+TOOLS = "curl docker helm kind kubectl openssl python3 shasum ruff shellcheck yamllint".split()
 
 
 class Prereqs(unittest.TestCase):

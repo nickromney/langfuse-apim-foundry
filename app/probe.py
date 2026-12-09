@@ -26,8 +26,8 @@ def post(path, token=None):
 
 def reach(host, port):
     """'open', 'blocked', or the name of an error that proves nothing."""
-    address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4]
     try:
+        address = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)[0][4]
         socket.create_connection(address[:2], timeout=4).close()
         return "open"
     except (TimeoutError, ConnectionRefusedError):
