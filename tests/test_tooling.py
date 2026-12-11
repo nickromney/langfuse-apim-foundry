@@ -79,6 +79,39 @@ class Prereqs(unittest.TestCase):
         self.assertEqual(self.prereqs(args=["--nope"]).returncode, 2)
 
 
+class Up(unittest.TestCase):
+    """Run up.sh against a stub kind that records what it was asked to do."""
+
+    def up(self, clusters):
+        with tempfile.TemporaryDirectory() as path:
+            listing = "; sleep 0.2; ".join(f"echo {name}" for name in clusters) or "true"
+            kind = Path(path, "kind")
+            kind.write_text(f'#!/bin/bash\ncase "$1 $2" in\n"get clusters") {listing} ;;\n'
+                            f'*) echo "$1" >> "{path}/calls" ;;\nesac\n')
+            kind.chmod(0o755)
+            result = subprocess.run(["/bin/bash", ROOT / "scripts/up.sh"], text=True, capture_output=True,
+                                    env={"PATH": f"{path}:/usr/bin:/bin"})
+            calls = Path(path, "calls")
+            return result, calls.read_text().split() if calls.exists() else []
+
+    def test_an_existing_cluster_is_reused_however_many_clusters_kind_lists(self):
+        # Listed first, with more to come: a reader that stops at the first
+        # match kills kind with SIGPIPE, and pipefail then reports no match.
+        for clusters in (["langfuse-apim-foundry"], ["langfuse-apim-foundry", "other", "another"],
+                         ["other", "langfuse-apim-foundry"]):
+            with self.subTest(clusters=clusters):
+                result, calls = self.up(clusters)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, ["export"])
+
+    def test_a_missing_cluster_is_created(self):
+        for clusters in ([], ["other"], ["langfuse-apim-foundry-2"]):
+            with self.subTest(clusters=clusters):
+                result, calls = self.up(clusters)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(calls, ["create"])
+
+
 class Makefile(unittest.TestCase):
     phony = re.search(r"^\.PHONY: (.*)$", (ROOT / "Makefile").read_text(), re.M)[1].split()
 
