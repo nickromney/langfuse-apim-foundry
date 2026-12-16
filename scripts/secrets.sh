@@ -13,8 +13,17 @@ mkdir "$tmp/langfuse" "$tmp/otlp" "$tmp/identity"
 for key in postgres-password nextauth-secret salt encryption-key clickhouse-password redis-auth \
   blob-account-key init-user-password init-project-secret-key s3-access-key-id s3-secret-access-key; do
   value=$(secret langfuse langfuse-runtime "$key")
-  printf %s "${value:-$(openssl rand -hex 32)}" > "$tmp/langfuse/$key"
+  if [[ -z "$value" ]]; then
+    value=$(openssl rand -hex 32)
+    # Langfuse does not start unless the project secret key has this prefix.
+    if [[ "$key" == init-project-secret-key ]]; then value=sk-lf-$value; fi
+  fi
+  printf %s "$value" > "$tmp/langfuse/$key"
 done
+if [[ "$(cat "$tmp/langfuse/init-project-secret-key")" != sk-lf-* ]]; then
+  echo 'init-project-secret-key must start with sk-lf-. Recreate the cluster: make down e2e' >&2
+  exit 1
+fi
 printf 'postgresql://langfuse:%s@langfuse-postgres:5432/langfuse' \
   "$(cat "$tmp/langfuse/postgres-password")" > "$tmp/langfuse/database-url"
 apply_secret langfuse langfuse-runtime "$tmp/langfuse"
