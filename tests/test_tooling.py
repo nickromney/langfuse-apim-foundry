@@ -1,3 +1,4 @@
+import base64
 import re
 import subprocess
 import tempfile
@@ -110,6 +111,45 @@ class Up(unittest.TestCase):
                 result, calls = self.up(clusters)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(calls, ["create"])
+
+
+class Secrets(unittest.TestCase):
+    """Run secrets.sh against a stub kubectl that keeps what it was asked to create."""
+
+    def secrets(self, existing=""):
+        with tempfile.TemporaryDirectory() as path:
+            kubectl = Path(path, "kubectl")
+            kubectl.write_text(f"""#!/bin/bash
+case "$5" in
+get) if [[ "$*" == *init-project-secret-key* ]]; then printf %s '{existing}'; fi ;;
+create) cp -R "${{9#--from-file=}}" "{path}/$8" ;;
+*) cat >/dev/null ;;
+esac
+""")
+            kubectl.chmod(0o755)
+            result = subprocess.run(["/bin/bash", ROOT / "scripts/secrets.sh"], text=True, capture_output=True,
+                                    env={"PATH": f"{path}:/usr/bin:/bin"})
+            return result, {f"{file.parent.name}/{file.name}": file.read_text() for file in Path(path).glob("*/*")}
+
+    def test_the_project_secret_key_has_the_prefix_langfuse_requires(self):
+        result, created = self.secrets()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        key = created["langfuse-runtime/init-project-secret-key"]
+        self.assertRegex(key, r"^sk-lf-[0-9a-f]{64}$")
+        self.assertRegex(created["langfuse-runtime/salt"], r"^[0-9a-f]{64}$")
+        basic = created["langfuse-otlp-auth/basic-auth"].removeprefix("Basic ")
+        self.assertEqual(base64.b64decode(basic).decode(), f"pk-lf-demo:{key}")
+
+    def test_an_existing_key_is_kept(self):
+        result, created = self.secrets("sk-lf-existing")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(created["langfuse-runtime/init-project-secret-key"], "sk-lf-existing")
+
+    def test_an_existing_key_without_the_prefix_is_refused(self):
+        result, created = self.secrets("0123abcd")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("must start with sk-lf-", result.stderr)
+        self.assertEqual(created, {})
 
 
 class Makefile(unittest.TestCase):
