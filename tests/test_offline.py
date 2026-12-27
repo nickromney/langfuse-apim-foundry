@@ -153,6 +153,13 @@ class Pins(unittest.TestCase):
             for image in re.findall(r"image: (\S+)", path.read_text()):
                 self.assertTrue(image.startswith("lab/") or "@sha256:" in image, image)
 
+    def test_the_demo_image_installs_only_locked_python_packages(self):
+        self.assertIn("pip install --no-cache-dir --require-hashes -r /app/requirements.lock",
+                      (ROOT / "app/Dockerfile").read_text())
+        lock = (ROOT / "app/requirements.lock").read_text()
+        for direct in (ROOT / "app/requirements.txt").read_text().split():
+            self.assertIn(f"\n{direct} \\\n", lock, "app/requirements.lock is stale; its header says how to renew it")
+
 
 if __name__ == "__main__":
     unittest.main()
