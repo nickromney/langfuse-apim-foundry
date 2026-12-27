@@ -145,9 +145,23 @@ class Install(unittest.TestCase):
                                            "CURL_STATUS": str(status)})
 
             self.assertEqual(install("whole", 18).returncode, 18)
-            result = install("whole chart", 0)
-            self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
-            self.assertEqual(Path(path, "installed").read_text(), "whole chart")
+            cached = repo / ".cache/langfuse-stack-1.2.3.tgz"
+            for before in (None, "", "whole", "another chart"):  # as an older install.sh could leave it
+                with self.subTest(cached=before):
+                    if before is not None:
+                        cached.write_text(before)
+                    result = install("whole chart", 0)
+                    self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
+                    self.assertEqual(Path(path, "installed").read_text(), "whole chart")
+            # Whole and cached: curl would fail, but is not called.
+            self.assertEqual(install("", 18).returncode, 42)
+
+            cached.write_text("whole")
+            Path(path, "installed").write_text("nothing")
+            result = install("not the chart", 0)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("LANGFUSE_CHART_SHA256", result.stderr)
+            self.assertEqual(Path(path, "installed").read_text(), "nothing")
 
 
 class Secrets(unittest.TestCase):
