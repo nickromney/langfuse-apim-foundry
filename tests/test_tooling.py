@@ -1,5 +1,7 @@
 import base64
+import hashlib
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -111,6 +113,41 @@ class Up(unittest.TestCase):
                 result, calls = self.up(clusters)
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual(calls, ["create"])
+
+
+class Install(unittest.TestCase):
+    """Run install.sh in a copy of the repository, up to the point where helm is given the chart."""
+
+    def test_an_interrupted_chart_download_is_not_reused(self):
+        with tempfile.TemporaryDirectory() as path:
+            repo, bin_dir = Path(path, "repo"), Path(path, "bin")
+            (repo / "scripts").mkdir(parents=True)
+            bin_dir.mkdir()
+            for name in ("install.sh", "common.sh"):
+                shutil.copy(ROOT / "scripts" / name, repo / "scripts")
+            digest = hashlib.sha256(b"whole chart").hexdigest()
+            (repo / "versions.env").write_text(f"LANGFUSE_CHART_VERSION=1.2.3\nLANGFUSE_CHART_SHA256={digest}\n")
+            stubs = {
+                repo / "scripts/secrets.sh": "exit 0",
+                bin_dir / "kubectl": "exit 0",
+                bin_dir / "curl": 'while [[ "$1" != -o ]]; do shift; done\n'
+                                  'printf %s "$CURL_BODY" > "$2"; exit "$CURL_STATUS"',
+                # Exit 42: the chart was accepted, and the rest needs a cluster.
+                bin_dir / "helm": f'cat "$6" > "{path}/installed"; exit 42',
+            }
+            for stub, body in stubs.items():
+                stub.write_text(f"#!/bin/bash\n{body}\n")
+                stub.chmod(0o755)
+
+            def install(body, status):
+                return subprocess.run(["/bin/bash", repo / "scripts/install.sh"], text=True, capture_output=True,
+                                      env={"PATH": f"{bin_dir}:/usr/bin:/bin", "CURL_BODY": body,
+                                           "CURL_STATUS": str(status)})
+
+            self.assertEqual(install("whole", 18).returncode, 18)
+            result = install("whole chart", 0)
+            self.assertEqual(result.returncode, 42, result.stdout + result.stderr)
+            self.assertEqual(Path(path, "installed").read_text(), "whole chart")
 
 
 class Secrets(unittest.TestCase):
