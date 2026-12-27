@@ -123,6 +123,7 @@ restarts, and `make down` deletes everything.
 | `make images` | Builds and loads the demo and simulator images |
 | `make install` | Installs or updates everything in the cluster |
 | `make lint` | Lints the scripts, Python and YAML. Needs [ruff](https://docs.astral.sh/ruff/), [shellcheck](https://www.shellcheck.net/) and [yamllint](https://yamllint.readthedocs.io/) |
+| `make lock` | Renews the demo's Python lock file. Needs [uv](https://docs.astral.sh/uv/) |
 | `make prereqs` | Checks that the tools you need are installed |
 | `make test` | Runs the offline tests. Needs no cluster |
 | `make ui` | Serves Langfuse on port 3000 |
@@ -154,6 +155,13 @@ After editing `app` or a simulator pin in `versions.env`, build the images first
 ```sh
 make images install verify
 ```
+
+After editing `app/requirements.txt`, run `make lock` before you build. The image installs
+only what is in `app/requirements.lock`, which holds the newest versions that were at
+least 7 days old when it was made. Run it from time to time to pick up fixes.
+
+The offline tests check that the pins are well formed and agree with each other. They do
+not build or start anything, so run `make e2e` after changing a pin.
 
 After editing `deploy/kind.yaml`, recreate the cluster with `make down e2e`. If you
 change the Langfuse chart version in `versions.env`, change its SHA-256 there too.

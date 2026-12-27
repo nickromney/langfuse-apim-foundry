@@ -1,6 +1,7 @@
 import json
 import re
 import sys
+import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -60,6 +61,35 @@ class Checks(unittest.TestCase):
         for bad in ([], [GENERATION, GENERATION], [{**GENERATION, "usageDetails": {"input": 5, "output": 8}}],
                     [{**GENERATION, "metadata": {}}]):
             self.assertFalse(self.outcome(check.trace_checks(DEMO, bad)))
+
+
+class Verdict(unittest.TestCase):
+    """Run check.py's main() on evidence files, with the two live reads replaced."""
+
+    def verdict(self, observations=(GENERATION,), probe_result=PROBE, foundry=401, secrets="\n"):
+        with tempfile.TemporaryDirectory() as path:
+            Path(path, "demo.json").write_text(json.dumps({**DEMO, "trace_id": "t1"}))
+            Path(path, "probe.json").write_text(json.dumps(probe_result))
+            Path(path, "secrets.txt").write_text(secrets)
+            with (mock.patch.multiple(check, fetch_observations=lambda _: list(observations),
+                                      foundry_status=lambda: foundry),
+                  mock.patch.object(sys, "argv", ["check.py", path]), mock.patch("builtins.print") as printed):
+                code = check.main()
+        return code, [call.args[1] for call in printed.call_args_list if call.args[0] == "FAIL"]
+
+    def test_good_evidence_exits_0(self):
+        for foundry in (401, 403):
+            self.assertEqual(self.verdict(foundry=foundry), (0, []))
+
+    def test_each_failed_check_is_named_and_exits_1(self):
+        for name, evidence in {
+            "Langfuse holds one generation": {"observations": (GENERATION, GENERATION)},
+            "demo cannot reach Foundry": {"probe_result": {**PROBE, "reach_foundry": "open"}},
+            "Foundry refuses API keys": {"foundry": 200},
+            "demo and collector namespaces hold no Secret": {"secrets": "secret/leaked\n"},
+        }.items():
+            with self.subTest(name=name):
+                self.assertEqual(self.verdict(**evidence), (1, [name]))
 
 
 class Probe(unittest.TestCase):
@@ -122,6 +152,23 @@ class Pins(unittest.TestCase):
         for path in (ROOT / "deploy").glob("*.yaml"):
             for image in re.findall(r"image: (\S+)", path.read_text()):
                 self.assertTrue(image.startswith("lab/") or "@sha256:" in image, image)
+
+    def test_the_demo_image_installs_only_locked_python_packages(self):
+        self.assertIn("pip install --no-cache-dir --require-hashes -r /app/requirements.lock",
+                      (ROOT / "app/Dockerfile").read_text())
+
+    def test_the_lock_holds_what_requirements_asks_for_and_nothing_else(self):
+        source = "-r app/requirements.txt"
+        packages = {}  # "name==version": what needs it, from uv's "# via" comments
+        for entry in re.split(r"\n(?=\S+==)", (ROOT / "app/requirements.lock").read_text())[1:]:
+            self.assertRegex(entry, r"--hash=sha256:[0-9a-f]{64}")
+            packages[entry.split()[0]] = set(re.findall(r"-r \S+|[\w.-]+", entry.partition("# via")[2]))
+        direct = {pin for pin, needed_by in packages.items() if source in needed_by}
+        self.assertEqual(direct, set((ROOT / "app/requirements.txt").read_text().split()), "run make lock")
+        names = {pin.split("==")[0] for pin in packages}
+        for pin, needed_by in packages.items():
+            self.assertTrue(needed_by, pin)
+            self.assertLessEqual(needed_by - {source}, names, f"{pin} is left over: run make lock")
 
 
 if __name__ == "__main__":

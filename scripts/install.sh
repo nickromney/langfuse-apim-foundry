@@ -8,9 +8,18 @@ mkdir -p .cache
 # LANGFUSE_CHART names a local chart directory to use instead of the release.
 chart=${LANGFUSE_CHART:-.cache/langfuse-stack-$LANGFUSE_CHART_VERSION.tgz}
 if [[ -z "${LANGFUSE_CHART:-}" ]]; then
-  [[ -f "$chart" ]] || curl -fsSL -o "$chart" \
-    "https://github.com/nickromney/langfuse/releases/download/v$LANGFUSE_CHART_VERSION/${chart##*/}"
-  echo "$LANGFUSE_CHART_SHA256  $chart" | shasum -a 256 -c -
+  genuine() { echo "$LANGFUSE_CHART_SHA256  $1" | shasum -a 256 -c - >/dev/null 2>&1; }
+  # A cached chart that is not whole is downloaded again, and a download replaces
+  # it only once its checksum is right.
+  if ! genuine "$chart"; then
+    curl -fsSL -o "$chart.part" \
+      "https://github.com/nickromney/langfuse/releases/download/v$LANGFUSE_CHART_VERSION/${chart##*/}"
+    if ! genuine "$chart.part"; then
+      echo "The downloaded chart does not match LANGFUSE_CHART_SHA256 in versions.env" >&2
+      exit 1
+    fi
+    mv -f "$chart.part" "$chart"
+  fi
 fi
 h upgrade --install langfuse "$chart" -n langfuse -f deploy/langfuse-values.yaml --wait --timeout 15m
 
