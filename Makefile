@@ -4,7 +4,7 @@ SHELL := /bin/bash
 .NOTPARALLEL:
 
 # `make help` is generated from the ## comments.
-.PHONY: demo diagrams down e2e help hooks images install lint prereqs test ui up verify
+.PHONY: demo diagrams down e2e help hooks images install lint lock prereqs test ui up verify
 
 demo: ## Make one traced model call
 	@./scripts/demo.sh
@@ -45,6 +45,13 @@ lint: ## Lint the scripts, Python and YAML (needs ruff, shellcheck and yamllint)
 	@shellcheck -x scripts/*.sh
 	@ruff check --quiet .
 	@yamllint -c .yamllint.yaml .
+
+# Newest versions at least 7 days old, so a bad release has time to be withdrawn.
+lock: ## Renew app/requirements.lock from requirements.txt (needs uv)
+	@UV_CUSTOM_COMPILE_COMMAND='make lock' uv pip compile --quiet --upgrade --generate-hashes \
+	  --python-version 3.13 --python-platform linux \
+	  --exclude-newer "$$(python3 -c 'import datetime as d; print(d.date.today() - d.timedelta(7))')" \
+	  app/requirements.txt -o app/requirements.lock
 
 prereqs: ## Check that the tools you need are installed
 	@./scripts/prereqs.sh

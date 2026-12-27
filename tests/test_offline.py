@@ -156,9 +156,19 @@ class Pins(unittest.TestCase):
     def test_the_demo_image_installs_only_locked_python_packages(self):
         self.assertIn("pip install --no-cache-dir --require-hashes -r /app/requirements.lock",
                       (ROOT / "app/Dockerfile").read_text())
-        lock = (ROOT / "app/requirements.lock").read_text()
-        for direct in (ROOT / "app/requirements.txt").read_text().split():
-            self.assertIn(f"\n{direct} \\\n", lock, "app/requirements.lock is stale; its header says how to renew it")
+
+    def test_the_lock_holds_what_requirements_asks_for_and_nothing_else(self):
+        source = "-r app/requirements.txt"
+        packages = {}  # "name==version": what needs it, from uv's "# via" comments
+        for entry in re.split(r"\n(?=\S+==)", (ROOT / "app/requirements.lock").read_text())[1:]:
+            self.assertRegex(entry, r"--hash=sha256:[0-9a-f]{64}")
+            packages[entry.split()[0]] = set(re.findall(r"-r \S+|[\w.-]+", entry.partition("# via")[2]))
+        direct = {pin for pin, needed_by in packages.items() if source in needed_by}
+        self.assertEqual(direct, set((ROOT / "app/requirements.txt").read_text().split()), "run make lock")
+        names = {pin.split("==")[0] for pin in packages}
+        for pin, needed_by in packages.items():
+            self.assertTrue(needed_by, pin)
+            self.assertLessEqual(needed_by - {source}, names, f"{pin} is left over: run make lock")
 
 
 if __name__ == "__main__":
